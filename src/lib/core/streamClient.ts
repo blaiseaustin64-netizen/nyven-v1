@@ -37,6 +37,7 @@ function consumeSseBuffer(
     if (!block.trim()) continue
     let eventName = 'message'
     const dataLines: string[] = []
+
     for (const line of block.split('\n')) {
       if (line.startsWith('event:')) {
         eventName = line.slice(6).trim()
@@ -44,6 +45,7 @@ function consumeSseBuffer(
         dataLines.push(line.slice(5).trim())
       }
     }
+
     if (dataLines.length) {
       onEvent(eventName, dataLines.join('\n'))
     }
@@ -54,6 +56,7 @@ function consumeSseBuffer(
 
 function dispatchEvent(raw: string, handlers: StreamHandlers) {
   let event: CoreEvent
+
   try {
     event = JSON.parse(raw) as CoreEvent
   } catch {
@@ -67,15 +70,18 @@ function dispatchEvent(raw: string, handlers: StreamHandlers) {
         (event as { detail?: string }).detail
       )
       break
+
     case 'token':
       handlers.onToken?.((event as { text: string }).text || '')
       break
+
     case 'tool_call':
       handlers.onToolCall?.(
         (event as { toolId: string }).toolId || '',
         (event as { input?: unknown }).input
       )
       break
+
     case 'tool_result':
       handlers.onToolResult?.(
         (event as { toolId: string }).toolId || '',
@@ -83,18 +89,31 @@ function dispatchEvent(raw: string, handlers: StreamHandlers) {
         (event as { summary?: string }).summary
       )
       break
+
     case 'done':
       handlers.onDone?.(
         (event as { messageId: string }).messageId || '',
-        (event as { citations?: Array<{ id: string; title: string; url: string; source?: string }> }).citations
+        (
+          event as {
+            citations?: Array<{
+              id: string
+              title: string
+              url: string
+              source?: string
+            }>
+          }
+        ).citations
       )
       break
+
     case 'error':
       handlers.onError?.(
         (event as { code: string }).code || 'ERROR',
-        (event as { message: string }).message || 'Something went wrong.'
+        (event as { message: string }).message ||
+          'Something went wrong.'
       )
       break
+
     default:
       break
   }
@@ -111,11 +130,16 @@ export async function streamCoreChat(
     'Content-Type': 'application/json',
     Accept: 'text/event-stream',
   }
+
   if (req.accessToken) {
     headers.Authorization = `Bearer ${req.accessToken}`
   }
 
-  const res = await fetch('/api/chat', {
+  // Allows GitHub Pages staging to use the live Cloudflare API
+  // while production continues using the same-origin /api endpoint.
+  const apiBase = import.meta.env.VITE_API_BASE_URL || ''
+
+  const res = await fetch(`${apiBase}/api/chat`, {
     method: 'POST',
     credentials: 'include' as RequestCredentials,
     headers,
@@ -129,22 +153,29 @@ export async function streamCoreChat(
   })
 
   const contentType = res.headers.get('content-type') || ''
+
   if (!res.ok && !contentType.includes('text/event-stream')) {
     const data = (await res.json().catch(() => ({}))) as {
       error?: string
       code?: string
     }
+
     const code =
       res.status === 401 ? 'AUTH_INVALID' : data.code || 'REQUEST_FAILED'
+
     handlers.onError?.(
       code,
       data.error || 'NYVEN could not complete that request.'
     )
+
     return
   }
 
   if (!res.body) {
-    handlers.onError?.('STREAM_ERROR', 'NYVEN could not complete that request.')
+    handlers.onError?.(
+      'STREAM_ERROR',
+      'NYVEN could not complete that request.'
+    )
     return
   }
 
@@ -155,24 +186,32 @@ export async function streamCoreChat(
   try {
     while (true) {
       const { done, value } = await reader.read()
+
       if (done) break
+
       buffer += decoder.decode(value, { stream: true })
+
       buffer = consumeSseBuffer(buffer, (_name, data) => {
         dispatchEvent(data, handlers)
       })
     }
+
     if (buffer.trim()) {
       consumeSseBuffer(buffer + '\n\n', (_name, data) => {
         dispatchEvent(data, handlers)
       })
     }
   } catch (err: unknown) {
-    if ((err as { name?: string })?.name === 'AbortError' || req.signal?.aborted) {
+    if (
+      (err as { name?: string })?.name === 'AbortError' ||
+      req.signal?.aborted
+    ) {
       return
     }
+
     handlers.onError?.(
       'STREAM_INTERRUPTED',
       'The response was interrupted. Please try again.'
     )
   }
-}
+  }
