@@ -54,9 +54,8 @@ function nyvenSwVersion(): Plugin {
       config.logger.info(`[nyven-sw-version] sw.js cache id: nyven-shell-${id}`)
     },
   }
-}
-
-export default defineConfig({
+}export default defineConfig({
+  base: '/nyven-v1/',
   plugins: [react(), nyvenSwVersion()],
   resolve: {
     alias: {
