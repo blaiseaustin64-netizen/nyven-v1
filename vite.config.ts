@@ -57,6 +57,7 @@ function nyvenSwVersion(): Plugin {
 }
 
 export default defineConfig({
+  base: '/nyven-v1/',
   plugins: [react(), nyvenSwVersion()],
   resolve: {
     alias: {
