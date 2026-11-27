@@ -1,43 +1,53 @@
+
 /**
- * CORS helpers — restrict to APP_URL in production; allow * only when APP_URL unset (local).
+ * CORS helpers — restrict origins to configured production and staging URLs.
  */
 
 export type CorsEnv = {
   APP_URL?: string
   ALLOWED_ORIGINS?: string
+  STAGING_ORIGIN?: string
 }
 
 function allowedOrigins(env: CorsEnv): string[] | null {
   const list: string[] = []
-  if (env.APP_URL) {
-    try {
-      list.push(new URL(env.APP_URL).origin)
-    } catch {
-      /* ignore invalid */
-    }
-  }
-  if (env.ALLOWED_ORIGINS) {
-    for (const part of env.ALLOWED_ORIGINS.split(',')) {
+
+  const addOrigin = (value?: string) => {
+    if (!value) return
+
+    for (const part of value.split(',')) {
       const t = part.trim()
-      if (t) {
-        try {
-          list.push(new URL(t).origin)
-        } catch {
-          list.push(t)
-        }
+      if (!t) continue
+
+      try {
+        list.push(new URL(t).origin)
+      } catch {
+        /* ignore invalid origin */
       }
     }
   }
-  return list.length ? list : null
+
+  addOrigin(env.APP_URL)
+  addOrigin(env.ALLOWED_ORIGINS)
+  addOrigin(env.STAGING_ORIGIN)
+
+  return list.length ? [...new Set(list)] : null
 }
 
 export function resolveCorsOrigin(request: Request, env: CorsEnv): string {
   const allowed = allowedOrigins(env)
   if (!allowed) return '*'
+
   const origin = request.headers.get('Origin')
+
   if (origin && allowed.includes(origin)) return origin
-  // Same-origin / non-browser: no Origin header
-  if (!origin) return allowed[0]
+
+  // Preserve same-origin and non-browser behavior.
+  if (!origin) {
+    return env.APP_URL ? new URL(env.APP_URL).origin : allowed[0]
+  }
+
+  // Do not grant access to an unapproved origin.
   return allowed[0]
 }
 
@@ -48,6 +58,7 @@ export function corsHeaders(
   extraHeaders = 'Content-Type, Authorization'
 ): Record<string, string> {
   const origin = resolveCorsOrigin(request, env)
+
   const headers: Record<string, string> = {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': methods,
@@ -55,10 +66,11 @@ export function corsHeaders(
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   }
-  // Required when browser sends credentials: 'include' and origin is not *
+
   if (origin && origin !== '*') {
     headers['Access-Control-Allow-Credentials'] = 'true'
   }
+
   return headers
 }
 
