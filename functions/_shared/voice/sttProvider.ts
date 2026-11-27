@@ -106,53 +106,14 @@ function sanitizeProviderDetail(raw: string): string | undefined {
   return text.trim() || undefined
 }
 
-export async function transcribeAudio(
+
+async function transcribeWithGroq(
   env: STTEnv,
   audio: ArrayBuffer,
   filename: string,
   options?: STTOptions,
   signal?: AbortSignal
 ): Promise<STTOutcome> {
-  if (!audio || audio.byteLength === 0) {
-    return { ok: false, code: 'EMPTY_AUDIO', message: 'No audio was captured.' }
-  }
-  if (audio.byteLength > VOICE_LIMITS.MAX_AUDIO_BYTES) {
-    return {
-      ok: false,
-      code: 'AUDIO_TOO_LARGE',
-      message: 'Recording is too long. Try a shorter message.',
-    }
-  }
-
-  // 1) Cloudflare Workers AI (free daily allowance, no key)
-  if (env.AI) {
-    try {
-      const out = (await env.AI.run(CF_STT_MODEL, {
-        audio: toBase64(audio),
-        ...(options?.language ? { language: options.language } : {}),
-      })) as { text?: string }
-      const cfText = String(out?.text || '').trim()
-      if (cfText) return { ok: true, result: { text: cfText } }
-      if (!env.GROQ_API_KEY?.trim()) {
-        return {
-          ok: false,
-          code: 'EMPTY_TRANSCRIPT',
-          message: 'Could not understand the audio. Please try again.',
-        }
-      }
-    } catch (e) {
-      console.error('Cloudflare STT failed', e)
-      if (!env.GROQ_API_KEY?.trim()) {
-        return {
-          ok: false,
-          code: 'STT_FAILED',
-          message: 'Speech recognition failed. Please try again or type your message.',
-        }
-      }
-    }
-  }
-
-  // 2) Groq fallback
   const apiKey = env.GROQ_API_KEY?.trim()
   const model = env.STT_MODEL?.trim() || DEFAULT_STT_MODEL
   if (!apiKey) {
@@ -203,12 +164,10 @@ export async function transcribeAudio(
             : 'STT_PROVIDER_ERROR'
       const message =
         res.status === 401 || res.status === 403
-          ? 'Speech recognition credentials were rejected by Groq.'
+          ? 'Speech recognition is temporarily unavailable. Please try again.'
           : res.status === 429
-            ? 'Speech recognition is temporarily rate limited. Please try again.'
-            : providerDetail
-              ? `Speech recognition failed (${res.status}): ${providerDetail}`
-              : `Speech recognition failed (provider HTTP ${res.status}). Please try again or type your message.`
+            ? 'Speech recognition is temporarily busy. Please try again.'
+            : 'Speech recognition failed. Please try again or type your message.'
       return {
         ok: false,
         code,
@@ -247,5 +206,71 @@ export async function transcribeAudio(
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)
+  }
+}
+
+export async function transcribeAudio(
+  env: STTEnv,
+  audio: ArrayBuffer,
+  filename: string,
+  options?: STTOptions,
+  signal?: AbortSignal
+): Promise<STTOutcome> {
+  if (!audio || audio.byteLength === 0) {
+    return { ok: false, code: 'EMPTY_AUDIO', message: 'No audio was captured.' }
+  }
+  if (audio.byteLength > VOICE_LIMITS.MAX_AUDIO_BYTES) {
+    return {
+      ok: false,
+      code: 'AUDIO_TOO_LARGE',
+      message: 'Recording is too long. Try a shorter message.',
+    }
+  }
+
+  // 1) Groq Whisper when GROQ_API_KEY exists (multipart raw audio)
+  if (env.GROQ_API_KEY?.trim()) {
+    const t0 = Date.now()
+    const groqResult = await transcribeWithGroq(env, audio, filename, options, signal)
+    const ms = Date.now() - t0
+    console.log('[nyven-stt]', {
+      provider: 'groq',
+      ok: groqResult.ok,
+      ms,
+      status: groqResult.ok ? 200 : (groqResult as { providerStatus?: number }).providerStatus,
+    })
+    if (groqResult.ok) return groqResult
+    // fall through to Cloudflare
+  }
+
+  // 2) Cloudflare Workers AI fallback
+  if (env.AI) {
+    const t0 = Date.now()
+    try {
+      const out = (await env.AI.run(CF_STT_MODEL, {
+        audio: toBase64(audio),
+        ...(options?.language ? { language: options.language } : {}),
+      })) as { text?: string }
+      const cfText = String(out?.text || '').trim()
+      console.log('[nyven-stt]', { provider: 'workers-ai', ok: !!cfText, ms: Date.now() - t0 })
+      if (cfText) return { ok: true, result: { text: cfText } }
+    } catch (e) {
+      console.error('Cloudflare STT failed', e)
+      console.log('[nyven-stt]', { provider: 'workers-ai', ok: false, ms: Date.now() - t0 })
+    }
+  }
+
+  if (env.GROQ_API_KEY?.trim()) {
+    // Already tried Groq first; return a friendly failure
+    return {
+      ok: false,
+      code: 'STT_FAILED',
+      message: 'Speech recognition failed. Please try again or type your message.',
+    }
+  }
+
+  return {
+    ok: false,
+    code: 'STT_UNAVAILABLE',
+    message: sttCapabilityMessage(env),
   }
 }

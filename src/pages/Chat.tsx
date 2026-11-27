@@ -17,6 +17,7 @@ import type { Message, Conversation } from '../lib/types'
 import { streamCoreChat } from '../lib/core/streamClient'
 import type { ActivityState } from '../lib/core/types'
 import { VoiceController, type VoicePhase } from '../lib/voice/controller'
+import { unlockVoiceUiSounds } from '../lib/voice/uiSounds'
 import { getVoicePreferences } from '../lib/voice/preferences'
 import { useConversationHistory } from '../lib/chat/ConversationHistoryContext'
 import { useAuth } from '../lib/auth/AuthContext'
@@ -425,6 +426,8 @@ export function Chat() {
           history,
           attachments: filePayloads,
           signal: controller.signal,
+          voice: voiceOrigin === true,
+          metadata: voiceOrigin ? { voice: true } : undefined,
         },
         {
           onActivity: (state: ActivityState, detail?: string) => {
@@ -538,11 +541,8 @@ export function Chat() {
               setLastVoiceReply(spoken)
               void (async () => {
                 try {
-                  await voiceRef.current?.speak(spoken, { force: true })
-                  // Only auto-reopen mic after playback fully ends
-                  if (voiceChatOpenRef.current && !voiceMutedRef.current) {
-                    void voiceRef.current?.toggleListen()
-                  }
+                  // speakStreamed auto-returns to listening when voice session is continuous
+                  await voiceRef.current?.speakStreamed(spoken, { force: true })
                 } catch {
                   /* TTS/playback error already reported via controller; do not reopen mic */
                 }
@@ -910,8 +910,10 @@ export function Chat() {
                     : 'idle'
             }
             onOpenVoiceChat={() => {
+              unlockVoiceUiSounds()
               setVoiceChatOpen(true)
               voiceChatOpenRef.current = true
+              void voiceRef.current?.openSession()
             }}
           />
           <p className="text-center text-[11px] text-nyven-text-secondary/80 mt-2 px-2 leading-snug">
@@ -925,7 +927,7 @@ export function Chat() {
         onClose={() => {
           setVoiceChatOpen(false)
           voiceChatOpenRef.current = false
-          voiceRef.current?.stopAll()
+          void voiceRef.current?.cancelSession()
         }}
         voicePhase={voicePhase}
         isProcessing={isGenerating || voicePhase === 'transcribing'}
@@ -940,9 +942,14 @@ export function Chat() {
             return next
           })
         }}
-        onToggleListen={() => {
-          if (voiceMuted) return
-          void voiceRef.current?.toggleListen()
+        onTogglePause={() => {
+          if (voiceMuted) {
+            setVoiceMuted(false)
+            voiceMutedRef.current = false
+            void voiceRef.current?.resumeListening()
+            return
+          }
+          void voiceRef.current?.togglePause()
         }}
         statusHint={voiceError}
         lastTranscript={lastVoiceTranscript}

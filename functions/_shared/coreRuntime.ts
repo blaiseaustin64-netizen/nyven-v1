@@ -399,6 +399,12 @@ export async function runCore(
   // Reuse projectContext declared once at start of runCore.
   if (projectContext) systemParts.push(projectContext)
   const memoryEnabledNormal = rawRequest.metadata?.memoryEnabled !== false
+  const voiceMode = rawRequest.metadata?.voice === true || (rawRequest as { voice?: boolean }).voice === true
+  const voiceSystemExtra = voiceMode
+    ? 'Voice mode: answer first in a friendly, human way. Usually 1–3 short sentences unless the user asks for more. No lists, headings, or markdown. Keep detail for the chat UI only.'
+    : ''
+  if (voiceSystemExtra) systemParts.push(voiceSystemExtra)
+
   try {
     if (env.DB && userId && memoryEnabledNormal) {
       const mem = await buildServerMemoryContext(env.DB, userId, normalized.request.message || '', {

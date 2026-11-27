@@ -1,9 +1,9 @@
 /**
- * Full-screen Voice Chat — focus on liquid visualization + real state.
- * Minimal chrome while processing/speaking.
+ * Full-screen Voice Chat — hands-free listening, Pause + Cancel.
+ * Keeps existing NYVEN liquid visual style.
  */
 import { useEffect, useCallback } from 'react'
-import { X, Mic, MicOff } from 'lucide-react'
+import { X, Pause, Play } from 'lucide-react'
 import clsx from 'clsx'
 import { LiquidVoice, type LiquidMode } from '../LiquidVoice'
 import type { VoicePhase } from '../../lib/voice/controller'
@@ -17,7 +17,8 @@ type Props = {
   energy: number
   muted: boolean
   onToggleMute: () => void
-  onToggleListen: () => void
+  /** Pause / resume listening (not tap-to-speak) */
+  onTogglePause: () => void
   statusHint?: string | null
   lastTranscript?: string | null
   lastReply?: string | null
@@ -41,9 +42,10 @@ function statusText(
 ): string {
   if (isSpeaking || phase === 'speaking') return 'Speaking'
   if (isProcessing || phase === 'transcribing') return 'Thinking'
+  if (phase === 'paused') return 'Paused'
   if (phase === 'listening' || phase === 'requesting_permission') return 'Listening'
   if (phase === 'error') return 'Something went wrong'
-  return 'Idle'
+  return 'Ready'
 }
 
 export function VoiceChatScreen({
@@ -55,7 +57,7 @@ export function VoiceChatScreen({
   energy,
   muted,
   onToggleMute,
-  onToggleListen,
+  onTogglePause,
   statusHint,
   lastTranscript: _lastTranscript,
   lastReply: _lastReply,
@@ -63,6 +65,7 @@ export function VoiceChatScreen({
   const mode = mapMode(voicePhase, isProcessing, isSpeaking)
   const status = statusText(voicePhase, isProcessing, isSpeaking)
   const focused = isSpeaking || isProcessing || voicePhase === 'transcribing'
+  const isPaused = voicePhase === 'paused' || muted
 
   const onKey = useCallback(
     (e: KeyboardEvent) => {
@@ -92,41 +95,21 @@ export function VoiceChatScreen({
       aria-modal="true"
       aria-label="Voice chat"
     >
-      {/* Full-bleed WebGL liquid */}
       <div className="absolute inset-0">
-        <LiquidVoice
-          mode={mode}
-          energy={muted ? 0 : energy}
-          fill
-        />
+        <LiquidVoice mode={mode} energy={muted || isPaused ? 0 : energy} fill />
       </div>
 
-      {/* Top controls only — no large branding while answering */}
       <header className="relative z-10 flex items-center justify-end gap-1 px-4 sm:px-5 pt-4 sm:pt-5">
         <button
           type="button"
-          onClick={onToggleMute}
-          className={clsx(
-            'p-2.5 rounded-full transition-colors',
-            muted
-              ? 'text-amber-200/90 bg-[var(--nyven-hover)]'
-              : 'text-[var(--nyven-text-secondary)] hover:text-[var(--nyven-text)] hover:bg-[var(--nyven-surface)]'
-          )}
-          aria-label={muted ? 'Unmute' : 'Mute'}
-        >
-          {muted ? <MicOff size={18} /> : <Mic size={18} />}
-        </button>
-        <button
-          type="button"
           onClick={onClose}
-          className="p-2.5 rounded-full text-[var(--nyven-text-secondary)] hover:text-[var(--nyven-text)] hover:bg-[var(--nyven-surface)] transition-colors"
+          className="p-2.5 rounded-full text-[var(--nyven-text-secondary)] hover:text-[var(--nyven-text)] hover:bg-[var(--nyven-surface)] transition-colors min-h-[48px] min-w-[48px] grid place-items-center"
           aria-label="Close voice chat"
         >
-          <X size={18} />
+          <X size={20} />
         </button>
       </header>
 
-      {/* Center: status only */}
       <div className="relative z-10 flex-1 flex flex-col items-center justify-end pb-4 px-6 pointer-events-none">
         <p
           className="text-[15px] tracking-wide mb-2"
@@ -136,32 +119,37 @@ export function VoiceChatScreen({
           {status}
         </p>
         {statusHint && (
-          <p className="text-xs text-center max-w-sm mb-2" style={{ color: 'var(--nyven-text-secondary)' }}>
+          <p
+            className="text-xs text-center max-w-sm mb-2"
+            style={{ color: 'var(--nyven-text-secondary)' }}
+          >
             {statusHint}
           </p>
         )}
-
       </div>
 
-      {/* Bottom mic */}
-      <div className="relative z-10 flex flex-col items-center pb-10 pt-2 px-6">
+      {/* Pause / resume only — no tap-to-speak */}
+      <div className="relative z-10 flex flex-col items-center pb-10 pt-2 px-6 gap-3">
         <button
           type="button"
-          onClick={onToggleListen}
-          disabled={muted || isProcessing || isSpeaking}
+          onClick={() => {
+            if (muted) onToggleMute()
+            else onTogglePause()
+          }}
+          disabled={isProcessing || isSpeaking}
           className={clsx(
             'h-14 w-14 rounded-full flex items-center justify-center transition-all duration-200',
-            voicePhase === 'listening'
-              ? 'bg-[var(--nyven-surface)] text-[var(--nyven-text)]'
-              : 'bg-[var(--nyven-input-bg)] text-[var(--nyven-text-secondary)] hover:text-[var(--nyven-text)] hover:bg-[var(--nyven-surface)]',
-            (muted || isProcessing || isSpeaking) && 'opacity-40 cursor-not-allowed'
+            isPaused
+              ? 'bg-[var(--nyven-cyan)]/20 text-[var(--nyven-cyan)]'
+              : 'bg-[var(--nyven-surface)] text-[var(--nyven-text)]',
+            (isProcessing || isSpeaking) && 'opacity-50 pointer-events-none'
           )}
-          aria-label={voicePhase === 'listening' ? 'Stop listening' : 'Start listening'}
+          aria-label={isPaused ? 'Resume listening' : 'Pause listening'}
         >
-          <Mic size={22} />
+          {isPaused ? <Play size={22} /> : <Pause size={22} />}
         </button>
-        <p className="mt-3 text-[12px]" style={{ color: 'var(--nyven-text-secondary)' }}>
-          {voicePhase === 'listening' ? 'Tap to finish' : 'Tap to speak'}
+        <p className="text-[12px] text-[var(--nyven-text-secondary)]">
+          {isPaused ? 'Tap to resume' : 'Tap to pause'}
         </p>
       </div>
     </div>

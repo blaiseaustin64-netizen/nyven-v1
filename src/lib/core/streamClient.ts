@@ -21,6 +21,8 @@ export type ChatStreamRequest = {
   signal?: AbortSignal
   /** Optional client metadata (e.g. projectId, conversationId) */
   metadata?: Record<string, unknown>
+  /** Short conversational voice turn */
+  voice?: boolean
 }
 
 /**
@@ -147,7 +149,11 @@ export async function streamCoreChat(
       message: req.message,
       history: req.history,
       attachments: req.attachments || [],
-      metadata: req.metadata || {},
+      metadata: {
+        ...(req.metadata || {}),
+        ...(req.voice ? { voice: true } : {}),
+      },
+      voice: req.voice === true,
     }),
     signal: req.signal,
   })
