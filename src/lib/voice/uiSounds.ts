@@ -3,8 +3,11 @@
  * These are UI sounds only — not TTS and not conversation audio.
  */
 
-const START_SRC = '/sounds/voice-start.mp3'
-const CANCEL_SRC = '/sounds/voice-cancel.mp3'
+// vite.config.ts sets base: '/nyven-v1/', so files in public/ are served under
+// that base. A hardcoded '/sounds/...' 404s, and the failure was swallowed silently.
+const BASE = import.meta.env.BASE_URL
+const START_SRC = `${BASE}sounds/voice-start.mp3`
+const CANCEL_SRC = `${BASE}sounds/voice-cancel.mp3`
 
 let startAudio: HTMLAudioElement | null = null
 let cancelAudio: HTMLAudioElement | null = null
@@ -49,8 +52,9 @@ export async function playVoiceStartSound(): Promise<void> {
     audio.currentTime = 0
 
     await audio.play()
-  } catch {
-    // Non-fatal if the browser blocks playback.
+  } catch (err) {
+    // Non-fatal, but log it so a bad path / blocked playback is visible.
+    console.warn('[voice-ui-sound] start failed:', START_SRC, err)
   }
 }
 
@@ -62,8 +66,8 @@ export async function playVoiceCancelSound(): Promise<void> {
     audio.currentTime = 0
 
     await audio.play()
-  } catch {
-    // Non-fatal if the browser blocks playback.
+  } catch (err) {
+    console.warn('[voice-ui-sound] cancel failed:', CANCEL_SRC, err)
   }
 }
 
