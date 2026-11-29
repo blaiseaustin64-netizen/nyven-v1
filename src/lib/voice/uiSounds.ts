@@ -1,6 +1,6 @@
 /**
- * Voice Chat UI interaction sounds (not TTS, not conversation audio).
- * Files live in public/sounds/ — short, non-blocking cues.
+ * Voice Chat UI interaction sounds.
+ * These are UI sounds only — not TTS and not conversation audio.
  */
 
 const START_SRC = '/sounds/voice-start.mp3'
@@ -8,47 +8,62 @@ const CANCEL_SRC = '/sounds/voice-cancel.mp3'
 
 let startAudio: HTMLAudioElement | null = null
 let cancelAudio: HTMLAudioElement | null = null
-let unlocked = false
 
-function ensure(el: HTMLAudioElement | null, src: string): HTMLAudioElement {
-  if (el) return el
-  const a = new Audio(src)
-  a.preload = 'auto'
-  a.volume = 0.85
-  return a
+function getStartAudio(): HTMLAudioElement {
+  if (!startAudio) {
+    startAudio = new Audio(START_SRC)
+    startAudio.preload = 'auto'
+    startAudio.volume = 0.85
+  }
+
+  return startAudio
 }
 
-/** Call from a user gesture (opening Voice Chat) so autoplay is allowed. */
+function getCancelAudio(): HTMLAudioElement {
+  if (!cancelAudio) {
+    cancelAudio = new Audio(CANCEL_SRC)
+    cancelAudio.preload = 'auto'
+    cancelAudio.volume = 0.85
+  }
+
+  return cancelAudio
+}
+
 export function unlockVoiceUiSounds(): void {
   try {
-    startAudio = ensure(startAudio, START_SRC)
-    cancelAudio = ensure(cancelAudio, CANCEL_SRC)
-    // Silent unlock by loading metadata
-    void startAudio.load()
-    void cancelAudio.load()
-    unlocked = true
+    const start = getStartAudio()
+    const cancel = getCancelAudio()
+
+    start.load()
+    cancel.load()
   } catch {
-    /* best-effort */
+    // Best effort only.
   }
 }
 
 export async function playVoiceStartSound(): Promise<void> {
   try {
-    startAudio = ensure(startAudio, START_SRC)
-    startAudio.currentTime = 0
-    await startAudio.play()
+    const audio = getStartAudio()
+
+    audio.pause()
+    audio.currentTime = 0
+
+    await audio.play()
   } catch {
-    /* autoplay blocked — non-fatal */
+    // Non-fatal if the browser blocks playback.
   }
 }
 
 export async function playVoiceCancelSound(): Promise<void> {
   try {
-    cancelAudio = ensure(cancelAudio, CANCEL_SRC)
-    cancelAudio.currentTime = 0
-    await cancelAudio.play()
+    const audio = getCancelAudio()
+
+    audio.pause()
+    audio.currentTime = 0
+
+    await audio.play()
   } catch {
-    /* non-fatal */
+    // Non-fatal if the browser blocks playback.
   }
 }
 
@@ -58,15 +73,16 @@ export function stopVoiceUiSounds(): void {
       startAudio.pause()
       startAudio.currentTime = 0
     }
+
     if (cancelAudio) {
       cancelAudio.pause()
       cancelAudio.currentTime = 0
     }
   } catch {
-    /* */
+    // Best effort only.
   }
 }
 
 export function voiceUiSoundsUnlocked(): boolean {
-  return unlocked
+  return startAudio !== null && cancelAudio !== null
 }
