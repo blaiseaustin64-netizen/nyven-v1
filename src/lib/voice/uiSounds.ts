@@ -32,13 +32,17 @@ function getCancelAudio(): HTMLAudioElement {
   return cancelAudio
 }
 
-export function unlockVoiceUiSounds(): void {
-  try {
-    const start = getStartAudio()
-    const cancel = getCancelAudio()
+let uiSoundsPrimed = false
 
-    start.load()
-    cancel.load()
+export function unlockVoiceUiSounds(): void {
+  // IMPORTANT: only prime once. This runs again from beginListening() right after
+  // openSession() starts the start sound; calling load() then aborts that playback
+  // (play() rejects with AbortError), which is why only the cancel sound was heard.
+  if (uiSoundsPrimed) return
+  uiSoundsPrimed = true
+  try {
+    getStartAudio().load()
+    getCancelAudio().load()
   } catch {
     // Best effort only.
   }
