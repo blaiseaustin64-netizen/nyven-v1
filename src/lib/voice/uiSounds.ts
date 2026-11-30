@@ -45,6 +45,7 @@ export function unlockVoiceUiSounds(): void {
 }
 
 export async function playVoiceStartSound(): Promise<void> {
+  if (import.meta.env.DEV) console.trace('[voice-ui-sound] start requested')
   try {
     const audio = getStartAudio()
 
@@ -59,6 +60,7 @@ export async function playVoiceStartSound(): Promise<void> {
 }
 
 export async function playVoiceCancelSound(): Promise<void> {
+  if (import.meta.env.DEV) console.trace('[voice-ui-sound] cancel requested')
   try {
     const audio = getCancelAudio()
 
