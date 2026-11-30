@@ -167,6 +167,8 @@ export class VoiceController {
    * Cancel entire voice session: stop mic/TTS, play cancel sound, close.
    */
   async cancelSession(): Promise<void> {
+    // Only a real voice-chat session gets the close sound (never dictation / stray closes).
+    const hadSession = this.sessionActive
     this.closed = true
     this.continuous = false
     this.sessionActive = false
@@ -179,7 +181,7 @@ export class VoiceController {
     this.ttsAbort = null
     this.recorder.cancel()
     this.playback.stop()
-    await playVoiceCancelSound()
+    if (hadSession) await playVoiceCancelSound()
     this.setPhase('idle')
   }
 
@@ -512,4 +514,4 @@ export class VoiceController {
   isSessionActive(): boolean {
     return this.sessionActive && !this.closed
   }
-}
+   }
