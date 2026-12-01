@@ -53,6 +53,8 @@ export class VoiceController {
   private speakQueueGen = 0
   private userStoppedSpeakingAt = 0
   private sessionActive = false
+  // Set only by openSession, cleared only by cancelSession. stopAll() (mute, etc.) must not clear it.
+  private voiceChatOpened = false
 
   constructor() {
     this.recorder.setHandlers({
@@ -130,6 +132,7 @@ export class VoiceController {
     this.paused = false
     this.continuous = true
     this.sessionActive = true
+    this.voiceChatOpened = true
     this.prepareAudio()
     // Play start sound without blocking mic init
     void playVoiceStartSound()
@@ -168,7 +171,8 @@ export class VoiceController {
    */
   async cancelSession(): Promise<void> {
     // Only a real voice-chat session gets the close sound (never dictation / stray closes).
-    const hadSession = this.sessionActive
+    const hadSession = this.voiceChatOpened
+    this.voiceChatOpened = false
     this.closed = true
     this.continuous = false
     this.sessionActive = false
@@ -514,4 +518,5 @@ export class VoiceController {
   isSessionActive(): boolean {
     return this.sessionActive && !this.closed
   }
-   }
+        }
+        
